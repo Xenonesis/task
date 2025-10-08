@@ -6,13 +6,14 @@ import { ProjectBriefForm } from './project-brief-form'
 import { TaskVisualization } from './task-visualization'
 import { CodePreview } from './code-preview'
 import { ProcessingLogs } from './processing-logs'
+import { AIProviderSettings } from './ai-provider-settings'
 import { useCoordinatorStore } from '@/store/coordinator'
 import { Card, CardContent } from './ui/card'
 import { Button } from './ui/button'
 import { Sparkles, Code, Database, Layers } from 'lucide-react'
 
 export function AIAgentDashboard() {
-  const [activeTab, setActiveTab] = useState<'brief' | 'tasks' | 'code' | 'logs'>('brief')
+  const [activeTab, setActiveTab] = useState<'brief' | 'tasks' | 'code' | 'logs' | 'settings'>('brief')
   const { 
     currentBrief, 
     tasks, 
@@ -25,6 +26,7 @@ export function AIAgentDashboard() {
     { id: 'tasks', label: 'Tasks', icon: Layers },
     { id: 'code', label: 'Generated Code', icon: Code },
     { id: 'logs', label: 'Processing Logs', icon: Database },
+    { id: 'settings', label: 'AI Settings', icon: Sparkles },
   ] as const
 
   return (
@@ -113,6 +115,7 @@ export function AIAgentDashboard() {
           {activeTab === 'tasks' && <TaskVisualization />}
           {activeTab === 'code' && <CodePreview />}
           {activeTab === 'logs' && <ProcessingLogs />}
+          {activeTab === 'settings' && <AIProviderSettings />}
         </motion.div>
       </div>
     </div>

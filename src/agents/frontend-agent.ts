@@ -1,4 +1,5 @@
 import { Task, AgentResponse, GeneratedCode } from '@/types'
+import { generateCode } from '@/lib/ai-providers'
 import { generateId } from '@/lib/utils'
 
 export class FrontendAgent {
@@ -6,6 +7,32 @@ export class FrontendAgent {
     try {
       console.log(`Frontend Agent executing task: ${task.title}`)
       
+      // Try AI code generation first
+      const aiResponse = await generateCode(task)
+      
+      if (aiResponse.success && aiResponse.data) {
+        const data = aiResponse.data as { files?: Array<{ path: string; content: string; language: string; type: string }> }
+        if (data.files) {
+          const generatedFiles: GeneratedCode[] = data.files.map((file: { path: string; content: string; language: string; type: string }) => ({
+          id: generateId(),
+          taskId: task.id,
+          filePath: file.path,
+          content: file.content,
+          language: file.language,
+          type: file.type as "component" | "api" | "schema" | "config" | "utility",
+          createdAt: new Date()
+        }))
+        
+          return {
+            success: true,
+            message: `Frontend task completed with AI: ${task.title}`,
+            generatedFiles
+          }
+        }
+      }
+      
+      // Fallback to template-based generation
+      console.log('AI generation failed, using fallback templates')
       const generatedFiles: GeneratedCode[] = []
       
       switch (task.title) {
@@ -13,9 +40,11 @@ export class FrontendAgent {
           generatedFiles.push(...await this.generateProjectStructure())
           break
         case 'Build Authentication UI':
+        case 'Build Login UI':
           generatedFiles.push(...await this.generateAuthComponents())
           break
         case 'Create Core Components':
+        case 'Build Core Components':
           generatedFiles.push(...await this.generateCoreComponents())
           break
         case 'Build Dashboard':

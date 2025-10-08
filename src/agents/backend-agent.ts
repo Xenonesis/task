@@ -1,4 +1,5 @@
 import { Task, AgentResponse, GeneratedCode } from '@/types'
+import { generateCode } from '@/lib/ai-providers'
 import { generateId } from '@/lib/utils'
 
 export class BackendAgent {
@@ -6,16 +7,44 @@ export class BackendAgent {
     try {
       console.log(`Backend Agent executing task: ${task.title}`)
       
+      // Try AI code generation first
+      const aiResponse = await generateCode(task)
+      
+      if (aiResponse.success && aiResponse.data) {
+        const data = aiResponse.data as { files?: Array<{ path: string; content: string; language: string; type: string }> }
+        if (data.files) {
+          const generatedFiles: GeneratedCode[] = data.files.map((file: { path: string; content: string; language: string; type: string }) => ({
+          id: generateId(),
+          taskId: task.id,
+          filePath: file.path,
+          content: file.content,
+          language: file.language,
+          type: file.type as "component" | "api" | "schema" | "config" | "utility",
+          createdAt: new Date()
+        }))
+        
+          return {
+            success: true,
+            message: `Backend task completed with AI: ${task.title}`,
+            generatedFiles
+          }
+        }
+      }
+      
+      // Fallback to template-based generation
+      console.log('AI generation failed, using fallback templates')
       const generatedFiles: GeneratedCode[] = []
       
       switch (task.title) {
         case 'Setup Authentication System':
+        case 'Setup Authentication':
           generatedFiles.push(...await this.generateAuthSetup())
           break
         case 'Create Database Schema':
           generatedFiles.push(...await this.generateDatabaseSchema())
           break
         case 'Build API Endpoints':
+        case 'Create API Endpoints':
           generatedFiles.push(...await this.generateAPIEndpoints())
           break
         case 'Implement Sharing Features':

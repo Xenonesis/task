@@ -1,25 +1,22 @@
 import { NextResponse } from 'next/server'
-
-// Mock data for demonstration
-const mockProjects = [
-  {
-    id: '1',
-    title: 'Task Management App',
-    description: 'A modern task management application',
-    requirements: ['User authentication', 'Task CRUD operations', 'Sharing features'],
-    config: {},
-    status: 'active',
-    created_at: new Date().toISOString(),
-    updated_at: new Date().toISOString(),
-    user_id: 'demo-user'
-  }
-]
+import { supabase } from '@/lib/supabase'
 
 // GET /api/projects
 export async function GET() {
   try {
-    return NextResponse.json({ projects: mockProjects })
-  } catch {
+    const { data: projects, error } = await supabase
+      .from('projects')
+      .select('*')
+      .order('created_at', { ascending: false })
+
+    if (error) {
+      console.error('Database error:', error)
+      return NextResponse.json({ error: 'Failed to fetch projects' }, { status: 500 })
+    }
+
+    return NextResponse.json({ projects: projects || [] })
+  } catch (error) {
+    console.error('API error:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
 }
@@ -28,28 +25,36 @@ export async function GET() {
 export async function POST(request: Request) {
   try {
     const body = await request.json()
-    const { title, description, requirements, config } = body
+    const { title, description, requirements, config, user_id } = body
 
     if (!title) {
       return NextResponse.json({ error: 'Title is required' }, { status: 400 })
     }
 
-    const newProject = {
-      id: Math.random().toString(36).substr(2, 9),
-      title,
-      description,
-      requirements: requirements || [],
-      config: config || {},
-      status: 'active',
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-      user_id: 'demo-user'
+    if (!user_id) {
+      return NextResponse.json({ error: 'User ID is required' }, { status: 400 })
     }
 
-    mockProjects.push(newProject)
+    const { data: project, error } = await supabase
+      .from('projects')
+      .insert([{
+        title,
+        description: description || '',
+        requirements: requirements || [],
+        config: config || {},
+        user_id
+      }])
+      .select()
+      .single()
 
-    return NextResponse.json({ project: newProject })
-  } catch {
+    if (error) {
+      console.error('Database error:', error)
+      return NextResponse.json({ error: 'Failed to create project' }, { status: 500 })
+    }
+
+    return NextResponse.json({ project })
+  } catch (error) {
+    console.error('API error:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
 }

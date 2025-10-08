@@ -1,4 +1,5 @@
 import { ProjectBrief, Task, AgentResponse, ProjectConfig, GeneratedCode } from '@/types'
+import { generateTasksFromBrief } from '@/lib/ai-providers'
 import { FrontendAgent } from './frontend-agent'
 import { BackendAgent } from './backend-agent'
 import { generateId } from '@/lib/utils'
@@ -58,6 +59,58 @@ export class CoordinatorAgent {
   }
 
   private async decomposeBrief(brief: ProjectBrief): Promise<Task[]> {
+    try {
+      // Use AI to generate tasks from the brief
+      const briefText = `${brief.title}: ${brief.description}. Requirements: ${brief.requirements.join(', ')}`
+      const aiResponse = await generateTasksFromBrief(briefText)
+      
+      if (!aiResponse.success || !aiResponse.data) {
+        console.warn('AI task generation failed, falling back to rule-based approach')
+        return this.fallbackTaskGeneration(brief)
+      }
+
+      const tasks: Task[] = []
+      const data = aiResponse.data as { 
+        frontendTasks?: Array<{ title: string; description: string; priority?: string; dependencies?: string[] }>
+        backendTasks?: Array<{ title: string; description: string; priority?: string; dependencies?: string[] }>
+      }
+      
+      // Process AI-generated frontend tasks
+      if (data.frontendTasks) {
+        for (const aiTask of data.frontendTasks) {
+          tasks.push(this.createTask(
+            brief.id,
+            aiTask.title,
+            'frontend',
+            aiTask.priority as 'low' | 'medium' | 'high' || 'medium',
+            aiTask.description,
+            aiTask.dependencies || []
+          ))
+        }
+      }
+      
+      // Process AI-generated backend tasks
+      if (data.backendTasks) {
+        for (const aiTask of data.backendTasks) {
+          tasks.push(this.createTask(
+            brief.id,
+            aiTask.title,
+            'backend',
+            aiTask.priority as 'low' | 'medium' | 'high' || 'medium',
+            aiTask.description,
+            aiTask.dependencies || []
+          ))
+        }
+      }
+      
+      return tasks
+    } catch (error) {
+      console.error('Error in decomposeBrief:', error)
+      return this.fallbackTaskGeneration(brief)
+    }
+  }
+
+  private fallbackTaskGeneration(brief: ProjectBrief): Task[] {
     const tasks: Task[] = []
     const requirements = brief.requirements
 
@@ -73,99 +126,35 @@ export class CoordinatorAgent {
       req.toLowerCase().includes('manage') || 
       req.toLowerCase().includes('edit')
     )
+
+    // Generate essential tasks
+    tasks.push(this.createTask(brief.id, 'Setup Project Structure', 'frontend', 'high', 'Configure Next.js app with Shadcn/UI and Tailwind'))
+    tasks.push(this.createTask(brief.id, 'Create Database Schema', 'backend', 'high', 'Design and implement database tables'))
     
-    const hasSharing = requirements.some(req => 
-      req.toLowerCase().includes('share') || 
-      req.toLowerCase().includes('collaborate')
-    )
+    if (hasAuth) {
+      tasks.push(this.createTask(brief.id, 'Setup Authentication', 'backend', 'high', 'Configure Supabase Auth'))
+      tasks.push(this.createTask(brief.id, 'Build Login UI', 'frontend', 'high', 'Create authentication forms'))
+    }
     
-    const hasDashboard = requirements.some(req => 
-      req.toLowerCase().includes('dashboard') || 
-      req.toLowerCase().includes('analytics')
-    )
-
-    // Generate backend tasks
-    if (hasAuth) {
-      tasks.push(this.createTask(brief.id, 'Setup Authentication System', 'backend', 'high', [
-        'Create user table schema',
-        'Setup Supabase Auth',
-        'Configure auth policies'
-      ]))
-    }
-
     if (hasCRUD) {
-      tasks.push(this.createTask(brief.id, 'Create Database Schema', 'backend', 'high', [
-        'Design core entity tables',
-        'Setup relationships',
-        'Create RLS policies'
-      ]))
-      
-      tasks.push(this.createTask(brief.id, 'Build API Endpoints', 'backend', 'medium', [
-        'Create CRUD operations',
-        'Add validation',
-        'Setup error handling'
-      ]))
+      tasks.push(this.createTask(brief.id, 'Build Core Components', 'frontend', 'medium', 'Create main application components'))
+      tasks.push(this.createTask(brief.id, 'Create API Endpoints', 'backend', 'medium', 'Build REST API endpoints'))
     }
-
-    if (hasSharing) {
-      tasks.push(this.createTask(brief.id, 'Implement Sharing Features', 'backend', 'medium', [
-        'Create sharing tables',
-        'Setup permissions',
-        'Add sharing APIs'
-      ]))
-    }
-
-    // Generate frontend tasks
-    tasks.push(this.createTask(brief.id, 'Setup Project Structure', 'frontend', 'high', [
-      'Configure Next.js app',
-      'Setup Shadcn/UI',
-      'Configure Tailwind'
-    ]))
-
-    if (hasAuth) {
-      tasks.push(this.createTask(brief.id, 'Build Authentication UI', 'frontend', 'high', [
-        'Create login/signup forms',
-        'Setup auth context',
-        'Add protected routes'
-      ]))
-    }
-
-    if (hasCRUD) {
-      tasks.push(this.createTask(brief.id, 'Create Core Components', 'frontend', 'medium', [
-        'Build data tables',
-        'Create forms',
-        'Add CRUD interfaces'
-      ]))
-    }
-
-    if (hasDashboard) {
-      tasks.push(this.createTask(brief.id, 'Build Dashboard', 'frontend', 'medium', [
-        'Create dashboard layout',
-        'Add charts/analytics',
-        'Setup responsive design'
-      ]))
-    }
-
-    tasks.push(this.createTask(brief.id, 'Add Animations and Polish', 'frontend', 'low', [
-      'Add Framer Motion animations',
-      'Polish UI interactions',
-      'Optimize performance'
-    ]))
 
     return tasks
   }
 
-  private createTask(projectId: string, title: string, type: 'frontend' | 'backend', priority: 'low' | 'medium' | 'high', description: string[]): Task {
+  private createTask(projectId: string, title: string, type: 'frontend' | 'backend', priority: 'low' | 'medium' | 'high', description: string, dependencies: string[] = []): Task {
     return {
       id: generateId(),
       projectId,
       title,
-      description: description.join('. '),
+      description,
       type,
       status: 'pending',
       priority,
       assignedAgent: type,
-      dependencies: [],
+      dependencies,
       createdAt: new Date(),
       updatedAt: new Date()
     }

@@ -1,9 +1,20 @@
 import { createClient } from '@supabase/supabase-js'
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://your-project.supabase.co'
-const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'your-anon-key'
+const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
+const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
 
-export const supabase = createClient(supabaseUrl, supabaseAnonKey)
+// Only validate environment variables at runtime, not during build
+if (typeof window !== 'undefined' || process.env.NODE_ENV === 'development') {
+  if (!supabaseUrl || !supabaseAnonKey) {
+    console.warn('Missing Supabase environment variables. Please check your .env.local file.')
+  }
+}
+
+// Use fallback values during build to prevent build failures
+const fallbackUrl = supabaseUrl || 'https://placeholder.supabase.co'
+const fallbackKey = supabaseAnonKey || 'placeholder-key'
+
+export const supabase = createClient(fallbackUrl, fallbackKey)
 
 export type Database = {
   public: {
